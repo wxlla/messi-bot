@@ -100,6 +100,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     message: null,
     options: interaction.options,
     args: [],
+    rawArgs: '',
     commandName: interaction.commandName,
     reply: (payload) => interaction.reply(payload),
     deferReply: (payload) => interaction.deferReply(payload),
@@ -120,10 +121,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.content.startsWith(PREFIX)) return;
 
-  const withoutPrefix = message.content.slice(PREFIX.length).trim();
-  if (!withoutPrefix) return;
+  const commandText = message.content.slice(PREFIX.length);
+  const match = commandText.match(/^\s*(\S+)(?:\s+([\s\S]*))?$/);
+  if (!match) return;
 
-  const [rawName, ...args] = withoutPrefix.split(/\s+/);
+  const [, rawName, rawArgs = ''] = match;
+  const trimmedArgs = rawArgs.trim();
+  const args = trimmedArgs ? trimmedArgs.split(/\s+/) : [];
   const command = client.prefixCommands.get(rawName.toLowerCase());
   if (!command) return;
 
@@ -133,6 +137,7 @@ client.on(Events.MessageCreate, async (message) => {
     message,
     options: null,
     args,
+    rawArgs,
     commandName: command.data.name,
     reply: (payload) => message.reply(payload),
     deferReply: async () => null,
