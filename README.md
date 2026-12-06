@@ -31,9 +31,13 @@ npm run deploy-commands
 
 Durante o desenvolvimento, use `npm run dev` para reiniciar o processo quando arquivos JavaScript mudarem.
 
-## Comando nuke
+## Comandos disponíveis
 
-O comando `nuke` funciona como `/nuke [motivo]` e `h!nuke [motivo]`. Ele exige `ManageChannels` do usuário e do bot, clona as configurações do canal atual, apaga o canal antigo e publica a confirmação no canal substituto. O bot também precisa de `SendMessages` no canal para publicar a confirmação. O motivo é opcional; se omitido, a confirmação menciona o autor.
+- `nuke` / `h!nuke [motivo]`: clona este canal, remove o original e publica uma confirmação. Exige `ManageChannels` do usuário e do bot.
+- `lock` / `h!lock [motivo]`: define `SendMessages` e `SendMessagesInThreads` como negados para `@everyone`.
+- `unlock` / `h!unlock [motivo]`: remove as negações explícitas dessas permissões para `@everyone`.
+
+`lock` e `unlock` exigem `ManageChannels` do usuário e do bot. O bot também precisa de `SendMessages` para publicar as confirmações. Se o motivo não for informado, os comandos usam uma mensagem padrão que menciona o autor. Slash commands devem ser registrados novamente após a adição de comandos.
 
 ## Adicionar comandos
 
@@ -46,9 +50,13 @@ Estrutura atual:
 ├── commands/
 │   ├── prefix/
 │   └── slash/
-│       └── nuke.js
+│       ├── lock.js
+│       ├── nuke.js
+│       └── unlock.js
 ├── events/
 │   └── ready.js
+├── utils/
+│   └── channel-lock.js
 ├── .env.example
 ├── deploy-commands.js
 ├── index.js
