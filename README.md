@@ -1,10 +1,10 @@
 # Messi Bot
 
-Bot de Discord em Node.js com `discord.js` 14.28.1, mantendo exclusivamente os comandos `lock`, `nuke` e `unlock`.
+Bot de Discord em Node.js com `discord.js` 14.28.1, com `lock`, `nuke`, `unlock` e o comando `/kick` / `h!kick`.
 
 ## Configuração
 
-Requisitos: Node.js 20 ou superior e **Message Content Intent** habilitado para prefix commands.
+Requisitos: Node.js 20 ou superior e **Message Content Intent** habilitado para comandos de prefixo.
 
 ```bash
 npm install
@@ -12,19 +12,17 @@ cp .env.example .env
 npm start
 ```
 
-Configure `TOKEN` e `CLIENT_ID` no `.env`. O bot aceita os comandos `h!lock`, `h!nuke` e `h!unlock`, além de `/lock`, `/nuke` e `/unlock`.
-
-## Registro de Slash Commands
-
-Ao iniciar, os comandos ativos são coletados e deduplicados pelo nome. Escolha um escopo único:
-
-- Com `GUILD_ID` definido: registra somente nesse servidor e limpa os comandos globais e os comandos de servidor em outros servidores onde o bot está presente.
-- Sem `GUILD_ID`: registra globalmente e limpa os comandos específicos de todos os servidores em que o bot está presente.
-
-Após a sincronização, a atualização global do Discord pode levar algum tempo para aparecer no menu. Também é possível executar `npm run deploy-commands`.
+Configure `TOKEN` e `CLIENT_ID` no `.env`. O bot precisa das permissões necessárias no servidor; para `/kick` e `h!kick`, conceda **Ban Members** ao executor e ao bot. Slash Commands são carregados e sincronizados automaticamente quando o bot fica online. Para registrar manualmente, use `npm run deploy-commands`.
 
 ## Comandos
 
-- `lock` / `h!lock [motivo]`: bloqueia o envio de mensagens por `@everyone`.
-- `nuke` / `h!nuke [motivo]`: clona o canal atual e remove o original.
-- `unlock` / `h!unlock [motivo]`: remove o bloqueio explícito de `@everyone`.
+- `/lock` e `h!lock [motivo]`: bloqueia o envio de mensagens por `@everyone`.
+- `/nuke` e `h!nuke [motivo]`: clona o canal atual e remove o original.
+- `/unlock` e `h!unlock [motivo]`: remove o bloqueio explícito de `@everyone`.
+- `/kick usuario [motivo]` e `h!kick <@usuário ou ID> [motivo]`: bane um usuário e publica uma confirmação Components V2.
+
+O `/kick` exige `BanMembers` ou ser dono do servidor. Impede banir o próprio autor, o bot, o dono do servidor e membros com cargo igual ou superior ao executor; também valida `bannable` quando o alvo está no servidor.
+
+## Escopo dos Slash Commands
+
+O bot deduplica comandos pelo nome antes de sincronizar e mantém somente um escopo. Com `GUILD_ID` definido, publica os comandos nesse servidor e limpa o global; sem `GUILD_ID`, registra globalmente e limpa os registros por servidor ao iniciar. A propagação do escopo global pode levar algum tempo.

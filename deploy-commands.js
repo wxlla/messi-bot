@@ -9,8 +9,8 @@ if (!TOKEN || !CLIENT_ID) {
   process.exit(1);
 }
 
-const ACTIVE_COMMANDS = new Set(['lock', 'nuke', 'unlock']);
-const uniqueCommands = new Map();
+const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'kick']);
+const commandMap = new Map();
 const commandsDirectory = path.join(__dirname, 'commands');
 
 function collectCommands(directory) {
@@ -23,24 +23,23 @@ function collectCommands(directory) {
     }
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
     const command = require(fullPath);
-    if (!ACTIVE_COMMANDS.has(command.data?.name) || typeof command.data?.toJSON !== 'function') continue;
+    if (!ENABLED_COMMANDS.has(command.data?.name) || typeof command.data?.toJSON !== 'function') continue;
     const json = command.data.toJSON();
-    uniqueCommands.set(json.name, json);
+    commandMap.set(json.name, json);
   }
 }
 
 async function deployCommands() {
   collectCommands(commandsDirectory);
-  const commands = [...uniqueCommands.values()];
+  const commands = [...commandMap.values()];
   const rest = new REST({ version: '10' }).setToken(TOKEN);
-
   if (GUILD_ID?.trim()) {
     await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID.trim()), { body: commands });
     await rest.put(Routes.applicationCommands(CLIENT_ID), { body: [] });
     console.log(`Registered ${commands.length} unique command(s) in guild ${GUILD_ID}; cleared global commands.`);
   } else {
     await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
-    console.log(`Registered ${commands.length} unique global command(s).`);
+    console.log(`Registered ${commands.length} unique global command(s). Guild-specific commands are cleared automatically when the bot starts.`);
   }
 }
 
