@@ -1,6 +1,13 @@
 const path = require('node:path');
 const fs = require('node:fs');
-const { Client, Collection, GatewayIntentBits, Events } = require('discord.js');
+const {
+  Client,
+  Collection,
+  GatewayIntentBits,
+  Events,
+  REST,
+  Routes
+} = require('discord.js');
 const { handleCargoButton } = require('./utils/cargo-panel');
 require('dotenv').config();
 
@@ -86,6 +93,39 @@ function loadEvents(directory) {
 
 loadCommands(path.join(__dirname, 'commands'));
 loadEvents(path.join(__dirname, 'events'));
+
+async function registerSlashCommands() {
+  const commands = [...client.commands.values()]
+    .filter((command) => typeof command.data?.toJSON === 'function')
+    .map((command) => command.data.toJSON());
+  const rest = new REST({ version: '10' }).setToken(token);
+
+  console.log(`Registering ${commands.length} slash command(s) globally...`);
+  await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
+
+  const guilds = [...client.guilds.cache.values()];
+  const results = await Promise.allSettled(
+    guilds.map((guild) =>
+      rest.put(Routes.applicationGuildCommands(client.user.id, guild.id), { body: commands })
+    )
+  );
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled') {
+      console.log(`Slash commands synchronized in guild ${guilds[index].id}.`);
+    } else {
+      console.error(`Could not synchronize slash commands in guild ${guilds[index].id}:`, result.reason);
+    }
+  });
+  console.log('Global slash command registration completed.');
+}
+
+client.once(Events.ClientReady, async () => {
+  try {
+    await registerSlashCommands();
+  } catch (error) {
+    console.error('Failed to automatically register slash commands:', error);
+  }
+});
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isButton() && interaction.customId.startsWith('cargo:')) {
