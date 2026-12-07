@@ -1,25 +1,7 @@
 # Messi Bot
 
-Discord bot Node.js com `discord.js` 14.28.1. O sistema de gerenciamento de call oferece o painel `/call` e `h!call`, persistência SQLite e doze ações interativas em Components V2.
+Bot de Discord usando `discord.js` 14.28.1. O comando `!cl @usuário` ou `!cl ID` é prefix-only e executa silenciosamente uma limpeza das mensagens recentes do usuário nos canais de texto e threads. Ele não é registrado como Slash Command.
 
-## Instalação
+O uso de `!cl` apaga a mensagem de invocação. O executor deve ser o dono do servidor ou possuir pelo menos um cargo atribuído, além de `@everyone`, com alguma permissão ativa. Para cada canal/thread acessível, são examinadas até 200 mensagens recentes; mensagens com menos de 14 dias são removidas em lote quando possível e as mais antigas são excluídas individualmente.
 
-Requisitos: Node.js 20+. Habilite **Message Content Intent** para comandos com prefixo e **Server Members Intent** não é necessário para esse sistema.
-
-```bash
-npm install
-cp .env.example .env
-npm start
-```
-
-Configure `TOKEN`, `CLIENT_ID` e, opcionalmente, `GUILD_ID`. O bot precisa das permissões **Manage Channels**, **Move Members** e **View Channels** conforme as ações efetuadas.
-
-## Gerenciamento de Call
-
-Somente quem tem cargo `manager` (ou o dono do servidor) pode publicar o painel. Para controlar uma call, entre nela e use Privar/Desprivar para reivindicar a posse. A configuração original de limite e overwrites é registrada em `data/calls.sqlite` e restaurada quando o dono sai. Blacklist é aplicada em tempo real pelo evento `voiceStateUpdate`.
-
-Ações: Limite, Privar, Desprivar, Ver Dono, Adicionar, Remover, Desconectar, Mover, Transferir, Blacklist, Salvar Config e Usar Config. As respostas e o painel usam Components V2 com barra lateral `#9b00ff`.
-
-## Slash Commands
-
-O carregador registra comandos deduplicados pelo nome em um único escopo. Com `GUILD_ID`, registra no servidor indicado e limpa os registros globais; sem ele, registra globalmente e limpa os registros de servidor em cache.
+O comando é destrutivo. O bot precisa de permissões de leitura do histórico e gerenciamento de mensagens nos canais aplicáveis; falhas são registradas apenas no console e não geram resposta no Discord.

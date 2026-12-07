@@ -13,6 +13,7 @@ const {
 } = require('discord.js');
 const unbanAllCommand = require('./commands/slash/unban_all');
 const callCommand = require('./commands/slash/call');
+const clCommand = require('./commands/prefix/cl');
 require('dotenv').config();
 
 const PREFIX = process.env.PREFIX || 'h!';
@@ -187,6 +188,22 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const payload = { content: 'Ocorreu um erro ao executar este comando.', ephemeral: true };
     if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
     else await interaction.followUp(payload).catch(() => {});
+  }
+});
+
+// Dedicated !cl command: prefix-only and intentionally absent from slash command data.
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot || !message.content.startsWith('!')) return;
+  const match = message.content.match(clCommand.COMMAND_PATTERN);
+  if (!match) return;
+  try {
+    await clCommand.execute(message, match[1] ?? '');
+  } catch (err) {
+    console.error('[!cl] command execution failed', {
+      message: err?.message,
+      code: err?.code,
+      rawError: err?.rawError
+    });
   }
 });
 
