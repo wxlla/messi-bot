@@ -1,6 +1,6 @@
 # Messi Bot
 
-Bot de Discord em Node.js com `discord.js` 14.28.1. Apenas os comandos `lock`, `nuke` e `unlock` permanecem ativos, tanto via Slash Command quanto pelo prefixo `h!`.
+Bot de Discord em Node.js com `discord.js` 14.28.1. Os comandos ativos são `lock`, `nuke`, `unlock` e `unban_all`, disponíveis por Slash Command e prefixo `h!`.
 
 ## Configuração
 
@@ -19,14 +19,8 @@ Configure `TOKEN` e `CLIENT_ID` no arquivo `.env`.
 - `/lock` e `h!lock [motivo]`
 - `/nuke` e `h!nuke [motivo]`
 - `/unlock` e `h!unlock [motivo]`
+- `/unban_all` e `h!unban_all`: exclusivo do dono; mostra confirmação Components V2 antes de desbanir e permite cancelar.
 
-## Registro e duplicatas de Slash Commands
+## Registro de Slash Commands
 
-No `ClientReady`, a aplicação seleciona um único escopo e deduplica os comandos pelo nome antes de sincronizar.
-
-- Se `GUILD_ID` estiver definido, registra somente nesse servidor, limpa o escopo global e remove os comandos de servidor em outros servidores onde o bot está presente.
-- Se `GUILD_ID` estiver vazio, registra globalmente e limpa os registros de servidor em todos os servidores em cache.
-
-O Discord pode levar algum tempo para propagar alterações globais. Para sincronizar manualmente, execute `npm run deploy-commands`.
-
-Os comandos antigos e listeners de cargo, kick, blacklist e boosters foram desativados e não são carregados pelo bot.
+No `ClientReady`, os comandos permitidos são deduplicados pelo nome e publicados em um único escopo. Com `GUILD_ID` definido, registram-se no servidor indicado e os comandos globais são limpos; sem `GUILD_ID`, registram-se globalmente e os escopos de servidor em cache são limpos. O deploy manual usa o mesmo escopo.

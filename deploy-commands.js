@@ -4,7 +4,7 @@ const { REST, Routes } = require('discord.js');
 require('dotenv').config();
 
 const { TOKEN, CLIENT_ID, GUILD_ID } = process.env;
-const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock']);
+const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'unban_all']);
 if (!TOKEN || !CLIENT_ID) {
   console.error('Missing TOKEN or CLIENT_ID. Configure them in .env.');
   process.exit(1);

@@ -8,11 +8,12 @@ const {
   REST,
   Routes
 } = require('discord.js');
+const { handleButton: handleUnbanAllButton } = require('./commands/slash/unban_all');
 require('dotenv').config();
 
 const PREFIX = process.env.PREFIX || 'h!';
 const TOKEN = process.env.TOKEN;
-const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock']);
+const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'unban_all']);
 
 if (!TOKEN) {
   console.error('Missing TOKEN. Copy .env.example to .env and add your Discord bot token.');
@@ -35,7 +36,6 @@ function loadCommands(directory) {
       continue;
     }
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
-    // Do not require retired commands; this prevents their dependencies/listeners from running.
     if (!ENABLED_COMMANDS.has(path.basename(entry.name, '.js'))) continue;
 
     const command = require(fullPath);
@@ -64,7 +64,7 @@ function loadReadyEvent() {
 loadCommands(path.join(__dirname, 'commands'));
 loadReadyEvent();
 
-function getUniqueSlashCommands() {
+function collectSlashCommands() {
   const byName = new Map();
   for (const command of client.commands.values()) {
     if (typeof command.data?.toJSON !== 'function') continue;
@@ -77,7 +77,7 @@ function getUniqueSlashCommands() {
 async function synchronizeSlashCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   const applicationId = client.user.id;
-  const commands = getUniqueSlashCommands();
+  const commands = collectSlashCommands();
   const selectedGuildId = process.env.GUILD_ID?.trim();
 
   if (selectedGuildId) {
@@ -113,6 +113,21 @@ client.once(Events.ClientReady, async () => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isButton() && interaction.customId.startsWith('unban_all:')) {
+    try {
+      await handleUnbanAllButton(interaction);
+    } catch (error) {
+      console.error('Error handling unban_all confirmation button:', error);
+      const errorPayload = {
+        components: [{ type: 17, components: [{ type: 10, content: '<:erro:1579240032969957446> Não foi possível concluir esta ação.' }] }],
+        flags: 32768 | 64
+      };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(errorPayload).catch(() => {});
+      else await interaction.reply(errorPayload).catch(() => {});
+    }
+    return;
+  }
+
   if (!interaction.isChatInputCommand()) return;
   const command = client.commands.get(interaction.commandName);
   if (!command) {
