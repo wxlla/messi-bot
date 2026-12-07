@@ -88,14 +88,14 @@ async function synchronizeSlashCommands() {
     const others = [...client.guilds.cache.values()].filter((guild) => guild.id !== selectedGuildId);
     const results = await Promise.allSettled(others.map((guild) => rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })));
     results.forEach((result, index) => {
-      if (result.status === 'rejected') console.error(`[slash cleanup] guild ${others[index].id}`, result.reason);
+      if (result.status === 'rejected') console.error(`[slash cleanup] guild ${others[index].id}`, { message: result.reason?.message, code: result.reason?.code, rawError: result.reason?.rawError });
     });
   } else {
     await rest.put(Routes.applicationCommands(applicationId), { body: commands });
     const guilds = [...client.guilds.cache.values()];
     const results = await Promise.allSettled(guilds.map((guild) => rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })));
     results.forEach((result, index) => {
-      if (result.status === 'rejected') console.error(`[slash cleanup] guild ${guilds[index].id}`, result.reason);
+      if (result.status === 'rejected') console.error(`[slash cleanup] guild ${guilds[index].id}`, { message: result.reason?.message, code: result.reason?.code, rawError: result.reason?.rawError });
     });
   }
   console.log(`Synchronized ${commands.length} unique slash command(s).`);
@@ -136,8 +136,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await callCommand.handleButton(interaction);
     } catch (err) {
       console.error('[call button] failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
-      if (!interaction.deferred && !interaction.replied) await interaction.reply({ ...callCommand.makePanel ? {} : {}, content: 'Falha ao processar o botão.' }).catch(() => {});
-      else await interaction.followUp({ content: 'Falha ao processar o botão.', ephemeral: true }).catch(() => {});
+      const payload = { ...callCommand.makeFeedbackPayload('Falha ao processar o botão.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
+      else await interaction.followUp(payload).catch(() => {});
+    }
+    return;
+  }
+
+  if (interaction.isUserSelectMenu() && interaction.customId.startsWith('callselect:')) {
+    try {
+      await callCommand.handleUserSelect(interaction);
+    } catch (err) {
+      console.error('[call user select] failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
+      const payload = { ...callCommand.makeFeedbackPayload('Falha ao processar o usuário selecionado.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
+      else await interaction.followUp(payload).catch(() => {});
     }
     return;
   }
@@ -147,8 +160,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await callCommand.handleModal(interaction);
     } catch (err) {
       console.error('[call modal] failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
-      if (!interaction.deferred && !interaction.replied) await interaction.reply({ content: 'Falha ao processar o formulário.', ephemeral: true }).catch(() => {});
-      else await interaction.followUp({ content: 'Falha ao processar o formulário.', ephemeral: true }).catch(() => {});
+      const payload = { ...callCommand.makeFeedbackPayload('Falha ao processar o formulário.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
+      else await interaction.followUp(payload).catch(() => {});
     }
     return;
   }
@@ -178,7 +192,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.content.startsWith(PREFIX)) return;
-  const match = message.content.slice(PREFIX.length).match(/^\s*(\S+)(?:\s+([\s\S]*))?$/);
+  const commandText = message.content.slice(PREFIX.length);
+  const match = commandText.match(/^\s*(\S+)(?:\s+([\s\S]*))?$/);
   if (!match) return;
   const [, rawName, rawArgs = ''] = match;
   const command = client.prefixCommands.get(rawName.toLowerCase());
