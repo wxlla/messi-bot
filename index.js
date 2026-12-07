@@ -150,14 +150,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 
   if (interaction.isButton() && interaction.customId.startsWith('unban_all:')) {
-    try {
-      await unbanAllCommand.handleButton(interaction);
-    } catch (err) {
+    try { await unbanAllCommand.handleButton(interaction); }
+    catch (err) {
       logError('[unban_all button] failed', err);
       const container = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('<:erro:1579240032969957446> Não foi possível concluir esta ação.'));
       const payload = { components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
-      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
-      else await interaction.followUp(payload).catch(() => {});
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch((replyErr) => logError('[unban_all error reply]', replyErr));
+      else await interaction.followUp(payload).catch((replyErr) => logError('[unban_all error follow-up]', replyErr));
     }
     return;
   }
@@ -167,8 +166,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     catch (err) {
       logError('[call button] failed', err);
       const payload = { ...callCommand.makeFeedbackPayload('Falha ao processar o botão.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
-      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
-      else await interaction.followUp(payload).catch(() => {});
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch((replyErr) => logError('[call error reply]', replyErr));
+      else await interaction.followUp(payload).catch((replyErr) => logError('[call error follow-up]', replyErr));
     }
     return;
   }
@@ -178,8 +177,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     catch (err) {
       logError('[call user select] failed', err);
       const payload = { ...callCommand.makeFeedbackPayload('Falha ao processar o usuário selecionado.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
-      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
-      else await interaction.followUp(payload).catch(() => {});
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch((replyErr) => logError('[call select error reply]', replyErr));
+      else await interaction.followUp(payload).catch((replyErr) => logError('[call select error follow-up]', replyErr));
     }
     return;
   }
@@ -189,8 +188,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     catch (err) {
       logError('[call modal] failed', err);
       const payload = { ...callCommand.makeFeedbackPayload('Falha ao processar o formulário.'), flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
-      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
-      else await interaction.followUp(payload).catch(() => {});
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch((replyErr) => logError('[call modal error reply]', replyErr));
+      else await interaction.followUp(payload).catch((replyErr) => logError('[call modal error follow-up]', replyErr));
     }
     return;
   }
@@ -213,8 +212,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
   } catch (err) {
     logError(`[slash /${interaction.commandName}] failed`, err);
     const payload = { content: 'Ocorreu um erro ao executar este comando.', ephemeral: true };
-    if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
-    else await interaction.followUp(payload).catch(() => {});
+    if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch((replyErr) => logError('[slash error reply]', replyErr));
+    else await interaction.followUp(payload).catch((replyErr) => logError('[slash error follow-up]', replyErr));
   }
 });
 
@@ -246,7 +245,7 @@ client.on(Events.MessageCreate, async (message) => {
     });
   } catch (err) {
     logError(`[prefix ${PREFIX}${rawName}] failed`, err);
-    await message.reply('Ocorreu um erro ao executar este comando.').catch((replyErr) => logError('[prefix] error reply failed', replyErr));
+    await message.reply('Ocorreu um erro ao executar este comando.').catch((replyErr) => logError('[prefix error reply]', replyErr));
   }
 });
 

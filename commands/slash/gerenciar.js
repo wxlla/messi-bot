@@ -5,6 +5,7 @@ const {
   ContainerBuilder,
   MessageFlags,
   PermissionFlagsBits,
+  SeparatorBuilder,
   SlashCommandBuilder,
   TextDisplayBuilder
 } = require('discord.js');
@@ -21,6 +22,7 @@ const EMOJI_IDS = {
   previous: '1579240044089319474',
   next: '1579240034689618001'
 };
+const emojiCache = new Map();
 
 const data = new SlashCommandBuilder()
   .setName('gerenciar')
@@ -38,38 +40,41 @@ function logError(step, err) {
   });
 }
 
-function resolveEmoji(client, id, fallback) {
+async function resolveEmoji(client, emojiId, fallbackEmoji) {
   try {
-    const emoji = client.emojis.cache.get(id);
-    if (emoji) return { id: emoji.id, name: emoji.name, animated: emoji.animated };
-  } catch (err) {
-    logError('resolving custom emoji', err);
-  }
-  return { name: fallback };
-}
-
-function emojiText(client, id, fallback) {
-  try {
-    const emoji = client.emojis.cache.get(id);
+    let emoji = client.emojis.cache.get(emojiId);
+    if (!emoji) {
+      if (!emojiCache.has(emojiId)) {
+        emojiCache.set(emojiId, client.emojis.fetch(emojiId).catch((err) => {
+          logError(`fetch custom emoji ${emojiId}`, err);
+          return null;
+        }));
+      }
+      emoji = await emojiCache.get(emojiId);
+    }
     if (emoji) return `<${emoji.animated ? 'a' : ''}:${emoji.name}:${emoji.id}>`;
   } catch (err) {
-    logError('resolving custom emoji for text', err);
+    logError(`resolve custom emoji ${emojiId}`, err);
   }
-  return fallback;
+  return fallbackEmoji;
+}
+
+function buttonEmoji(value) {
+  const custom = /^<(a?):([^:]+):(\d+)>$/.exec(value);
+  return custom
+    ? { id: custom[3], name: custom[2], animated: custom[1] === 'a' }
+    : value;
 }
 
 function text(content) {
   return new TextDisplayBuilder().setContent(content);
 }
 
-function makeContainer(content) {
-  return new ContainerBuilder()
+function feedback(content) {
+  const container = new ContainerBuilder()
     .setAccentColor(ACCENT_COLOR)
     .addTextDisplayComponents(text(content));
-}
-
-function feedback(content) {
-  return { components: [makeContainer(content)], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
+  return { components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
 }
 
 function hasManager(member) {
@@ -102,7 +107,9 @@ function canAssign(role, executor, target, botMember, guild) {
     executorCanManage && role.position < executor.roles.highest.position &&
     target.roles.highest.position < executor.roles.highest.position
   );
-  const botHierarchyOkay = Boolean(botMember && botCanManage && !role.managed && role.position < botMember.roles.highest.position);
+  const botHierarchyOkay = Boolean(
+    botMember && botCanManage && !role.managed && role.position < botMember.roles.highest.position
+  );
   return executorHierarchyOkay && botHierarchyOkay;
 }
 
@@ -111,56 +118,60 @@ function makeButton(customId, label, style, emoji, disabled = false) {
     .setCustomId(customId)
     .setLabel(label)
     .setStyle(style)
-    .setEmoji(emoji)
+    .setEmoji(buttonEmoji(emoji))
     .setDisabled(disabled);
 }
 
-function buildPanel({ client, guild, executor, target, page }) {
+async function buildPanel({ client, guild, executor, target, page }) {
   const roles = displayRoles(guild);
   const pageCount = Math.max(1, Math.ceil(roles.length / PAGE_SIZE));
   const currentPage = Math.max(0, Math.min(page, pageCount - 1));
   const shownRoles = roles.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const emojis = {
-    peopleText: emojiText(client, EMOJI_IDS.people, '👥'),
-    rolesText: emojiText(client, EMOJI_IDS.roles, '📋'),
-    blocked: resolveEmoji(client, EMOJI_IDS.blocked, '🔒'),
-    add: resolveEmoji(client, EMOJI_IDS.add, '➕'),
-    info: resolveEmoji(client, EMOJI_IDS.info, 'ℹ️'),
-    previous: resolveEmoji(client, EMOJI_IDS.previous, '◀️'),
-    next: resolveEmoji(client, EMOJI_IDS.next, '▶️')
-  };
+  const [people, roleEmoji, blocked, add, info, previous, next] = await Promise.all([
+    resolveEmoji(client, EMOJI_IDS.people, '👥'),
+    resolveEmoji(client, EMOJI_IDS.roles, '📋'),
+    resolveEmoji(client, EMOJI_IDS.blocked, '🔒'),
+    resolveEmoji(client, EMOJI_IDS.add, '➕'),
+    resolveEmoji(client, EMOJI_IDS.info, 'ℹ️'),
+    resolveEmoji(client, EMOJI_IDS.previous, '◀️'),
+    resolveEmoji(client, EMOJI_IDS.next, '▶️')
+  ]);
 
-  const content = [
-    `# GERENCIAR CARGOS ${guild.name.toUpperCase()}`,
-    `${emojis.peopleText} Você <@${executor.id}> está gerenciando os cargos de <@${target.id}>.`,
-    `${emojis.rolesText} **Cargos atuais:** ${targetRoleMentions(target)}`
-  ].join('\n');
-  const container = makeContainer(content);
+  const container = new ContainerBuilder()
+    .setAccentColor(ACCENT_COLOR)
+    .addTextDisplayComponents(text('# GERENCIAR CARGOS'))
+    .addTextDisplayComponents(text(`## ${guild.name.toUpperCase()}`))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(text(`${people} Você <@${executor.id}> está gerenciando os cargos de <@${target.id}>.`))
+    .addTextDisplayComponents(text(`${roleEmoji} **Cargos atuais:** ${targetRoleMentions(target)}`))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true));
+
   const botMember = guild.members.me;
-
   for (const role of shownRoles) {
-    const alreadyHasRole = target.roles.cache.has(role.id);
-    const addAllowed = !alreadyHasRole && canAssign(role, executor, target, botMember, guild);
-    const customId = `${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:${role.id}:${currentPage}`;
+    const hasRole = target.roles.cache.has(role.id);
+    const assignable = !hasRole && canAssign(role, executor, target, botMember, guild);
+    const customId = `${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:role:${role.id}:${currentPage}`;
     container
       .addTextDisplayComponents(text(
-        `${emojis.rolesText} **Cargo:** <@&${role.id}>\n` +
-        `${emojis.peopleText} **Membros:** ${role.members.size}`
+        `${roleEmoji} **Cargo:** <@&${role.id}>\n` +
+        `${people} **Membros:** ${role.members.size}`
       ))
       .addActionRowComponents(new ActionRowBuilder().addComponents(
-        addAllowed
-          ? makeButton(`${customId}:add`, 'Adicionar', ButtonStyle.Success, emojis.add)
-          : makeButton(`${customId}:blocked`, 'Bloqueado', ButtonStyle.Secondary, emojis.blocked, true),
-        makeButton(`${customId}:info`, 'Info', ButtonStyle.Primary, emojis.info)
+        assignable
+          ? makeButton(`${customId}:add`, 'Adicionar', ButtonStyle.Success, add)
+          : makeButton(`${customId}:blocked`, 'Bloqueado', ButtonStyle.Secondary, blocked, true),
+        makeButton(`${customId}:info`, 'Info', ButtonStyle.Primary, info)
       ));
   }
 
   if (pageCount > 1) {
-    container.addActionRowComponents(new ActionRowBuilder().addComponents(
-      makeButton(`${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:page:${currentPage - 1}`, 'Anterior', ButtonStyle.Secondary, emojis.previous, currentPage === 0),
-      makeButton(`${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:page-label`, `${currentPage + 1}/${pageCount}`, ButtonStyle.Secondary, emojis.info, true),
-      makeButton(`${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:page:${currentPage + 1}`, 'Próximo', ButtonStyle.Secondary, emojis.next, currentPage === pageCount - 1)
-    ));
+    container
+      .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+      .addActionRowComponents(new ActionRowBuilder().addComponents(
+        makeButton(`${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:page:${currentPage - 1}`, 'Anterior', ButtonStyle.Secondary, previous, currentPage === 0),
+        makeButton(`${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:page-label`, `Página ${currentPage + 1}/${pageCount}`, ButtonStyle.Secondary, info, true),
+        makeButton(`${CUSTOM_ID_PREFIX}${executor.id}:${target.id}:page:${currentPage + 1}`, 'Próximo', ButtonStyle.Secondary, next, currentPage === pageCount - 1)
+      ));
   }
 
   return {
@@ -187,25 +198,42 @@ async function fetchMember(guild, userId, stage) {
   }
 }
 
+async function deleteInvocation(message) {
+  try {
+    await message.delete();
+  } catch (err) {
+    logError('deleting h!gerenciar invocation', err);
+  }
+}
+
+async function sendPrefixPayload(message, payload) {
+  try {
+    await message.channel.send(payload);
+  } catch (err) {
+    logError('sending prefix command response', err);
+  }
+}
+
 async function execute(context) {
   const { client, interaction, message } = context;
   const guild = interaction?.guild ?? message?.guild;
   if (!guild) {
-    const payload = feedback('Este comando só pode ser usado em um servidor.');
-    if (interaction) await interaction.reply(payload);
-    else await message.author.send(payload).catch((err) => logError('sending DM when command used outside guild', err));
+    if (interaction) await interaction.reply(feedback('Este comando só pode ser usado em um servidor.'));
     return;
   }
+
+  if (message) await deleteInvocation(message);
 
   const executor = await fetchMember(guild, interaction?.user.id ?? message.author.id, 'fetching command executor');
   if (!executor) {
     if (interaction) await interaction.reply(feedback('Não foi possível localizar seu membro no servidor.'));
+    else await sendPrefixPayload(message, feedback('Não foi possível localizar seu membro no servidor.'));
     return;
   }
   if (!canOpen(executor, guild)) {
     const payload = feedback('Você precisa de **Gerenciar Cargos**, do cargo **manager** ou ser o dono do servidor para usar este comando.');
     if (interaction) await interaction.reply(payload);
-    else await message.author.send(payload).catch((err) => logError('sending permission denial DM', err));
+    else await sendPrefixPayload(message, payload);
     return;
   }
 
@@ -215,7 +243,7 @@ async function execute(context) {
   if (!targetId) {
     const payload = feedback('Informe uma menção ou ID de usuário válido.');
     if (interaction) await interaction.reply(payload);
-    else await message.author.send(payload).catch((err) => logError('sending invalid target feedback', err));
+    else await sendPrefixPayload(message, payload);
     return;
   }
 
@@ -223,52 +251,31 @@ async function execute(context) {
   if (!target) {
     const payload = feedback('Não encontrei esse membro neste servidor.');
     if (interaction) await interaction.reply(payload);
-    else await message.author.send(payload).catch((err) => logError('sending missing target feedback', err));
+    else await sendPrefixPayload(message, payload);
     return;
   }
 
-  const panel = buildPanel({ client, guild, executor, target, page: 0 });
-  if (interaction) await interaction.reply(panel);
-  else await message.reply(panel);
+  try {
+    const panel = await buildPanel({ client, guild, executor, target, page: 0 });
+    if (interaction) await interaction.reply(panel);
+    else await message.channel.send(panel);
+  } catch (err) {
+    logError('building or sending role panel', err);
+    if (interaction && !interaction.deferred && !interaction.replied) {
+      await interaction.reply(feedback('Não foi possível montar o painel de cargos.')).catch((replyErr) => logError('replying after panel failure', replyErr));
+    } else if (message) {
+      await sendPrefixPayload(message, feedback('Não foi possível montar o painel de cargos.'));
+    }
+  }
 }
 
-async function handleButton(interaction) {
-  if (!interaction.customId.startsWith(CUSTOM_ID_PREFIX)) return false;
-  const parts = interaction.customId.slice(CUSTOM_ID_PREFIX.length).split(':');
-  const [executorId, targetId, roleOrPage, pageOrAction, action] = parts;
-
-  if (interaction.user.id !== executorId) {
-    await interaction.reply(feedback('Este painel pertence a outra pessoa.'));
-    return true;
-  }
-
-  const guild = interaction.guild;
-  if (!guild) {
-    await interaction.reply(feedback('Esta ação só pode ser usada em um servidor.'));
-    return true;
-  }
-  const executor = await fetchMember(guild, executorId, 'fetching panel executor');
-  const target = await fetchMember(guild, targetId, 'fetching panel target');
-  if (!executor || !target || !canOpen(executor, guild)) {
-    await interaction.reply(feedback('Não foi possível validar o executor ou o alvo deste painel.'));
-    return true;
-  }
-
-  if (roleOrPage === 'page') {
-    const page = Number.parseInt(pageOrAction, 10);
-    await interaction.update(buildPanel({ client: interaction.client, guild, executor, target, page: Number.isFinite(page) ? page : 0 }));
-    return true;
-  }
-
-  const role = guild.roles.cache.get(roleOrPage);
-  const page = Number.parseInt(pageOrAction, 10) || 0;
-  if (!role || role.id === guild.id || role.managed || role.tags?.botId) {
-    await interaction.reply(feedback('Esse cargo não pode ser gerenciado.'));
-    return true;
-  }
-  if (action === 'info') {
-    const container = makeContainer(
-      `## ${emojiText(interaction.client, EMOJI_IDS.roles, '📋')} Informações do Cargo\n` +
+async function buildRoleInfo(client, role, target) {
+  const roleEmoji = await resolveEmoji(client, EMOJI_IDS.roles, '📋');
+  const container = new ContainerBuilder()
+    .setAccentColor(ACCENT_COLOR)
+    .addTextDisplayComponents(text(`## ${roleEmoji} Informações do Cargo`))
+    .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
+    .addTextDisplayComponents(text(
       `**Nome:** ${role.name}\n` +
       `**Menção:** <@&${role.id}>\n` +
       `**ID:** \`${role.id}\`\n` +
@@ -276,30 +283,94 @@ async function handleButton(interaction) {
       `**Membros com o cargo:** ${role.members.size}\n` +
       `**Posição:** ${role.position}\n` +
       `**Possui o cargo:** ${target.roles.cache.has(role.id) ? 'Sim' : 'Não'}`
-    );
-    await interaction.reply({ components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral });
+    ));
+  return {
+    components: [container],
+    flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
+    allowedMentions: { users: [], roles: [] }
+  };
+}
+
+async function respondSafely(interaction, payload) {
+  try {
+    if (!interaction.deferred && !interaction.replied) return await interaction.reply(payload);
+    return await interaction.followUp(payload);
+  } catch (err) {
+    logError('responding to component interaction', err);
+  }
+}
+
+async function handleButton(interaction) {
+  if (!interaction.customId.startsWith(CUSTOM_ID_PREFIX)) return false;
+  const [executorId, targetId, kind, value, pageValue, action] = interaction.customId.slice(CUSTOM_ID_PREFIX.length).split(':');
+  if (interaction.user.id !== executorId) {
+    await respondSafely(interaction, feedback('Este painel pertence a outra pessoa.'));
     return true;
   }
-  if (action !== 'add') {
-    await interaction.reply(feedback('Ação de cargo inválida.'));
+
+  const guild = interaction.guild;
+  if (!guild) {
+    await respondSafely(interaction, feedback('Esta ação só pode ser usada em um servidor.'));
+    return true;
+  }
+  const executor = await fetchMember(guild, executorId, 'fetching panel executor');
+  const target = await fetchMember(guild, targetId, 'fetching panel target');
+  if (!executor || !target || !canOpen(executor, guild)) {
+    await respondSafely(interaction, feedback('Não foi possível validar o executor ou o alvo deste painel.'));
+    return true;
+  }
+
+  if (kind === 'page') {
+    const page = Number.parseInt(value, 10);
+    try {
+      await interaction.update(await buildPanel({ client: interaction.client, guild, executor, target, page: Number.isFinite(page) ? page : 0 }));
+    } catch (err) {
+      logError('updating role panel page', err);
+      await respondSafely(interaction, feedback('Não foi possível atualizar a página.'));
+    }
+    return true;
+  }
+  if (kind !== 'role') {
+    await respondSafely(interaction, feedback('Ação de painel inválida.'));
+    return true;
+  }
+
+  const roleId = value;
+  const page = Number.parseInt(pageValue, 10) || 0;
+  const roleAction = action;
+  const role = guild.roles.cache.get(roleId);
+  if (!role || role.id === guild.id || role.managed || role.tags?.botId) {
+    await respondSafely(interaction, feedback('Esse cargo não pode ser gerenciado.'));
+    return true;
+  }
+
+  if (roleAction === 'info') {
+    try {
+      await interaction.reply(await buildRoleInfo(interaction.client, role, target));
+    } catch (err) {
+      logError(`building role info for ${role.id}`, err);
+      await respondSafely(interaction, feedback('Não foi possível exibir as informações do cargo.'));
+    }
+    return true;
+  }
+  if (roleAction !== 'add') {
+    await respondSafely(interaction, feedback('Ação de cargo inválida.'));
     return true;
   }
 
   const botMember = guild.members.me;
   if (target.roles.cache.has(role.id) || !canAssign(role, executor, target, botMember, guild)) {
-    await interaction.reply(feedback('Este cargo já está atribuído ou não pode ser atribuído pela hierarquia e permissões atuais.'));
+    await respondSafely(interaction, feedback('Este cargo já está atribuído ou não pode ser atribuído pela hierarquia e permissões atuais.'));
     return true;
   }
 
   try {
-    await target.roles.add(role, `Assigned through gerenciar by ${executor.id}`);
-    const refreshedTarget = await fetchMember(guild, target.id, 'refreshing target roles after assignment') ?? target;
-    await interaction.update(buildPanel({ client: interaction.client, guild, executor, target: refreshedTarget, page }));
+    await target.roles.add(role);
+    const refreshedTarget = await fetchMember(guild, target.id, 'refreshing target after role assignment') ?? target;
+    await interaction.update(await buildPanel({ client: interaction.client, guild, executor, target: refreshedTarget, page }));
   } catch (err) {
     logError(`adding role ${role.id} to member ${target.id}`, err);
-    const payload = feedback('Não foi possível atribuir o cargo. Verifique a hierarquia e as permissões do bot.');
-    if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch((replyErr) => logError('replying after role add failure', replyErr));
-    else await interaction.followUp(payload).catch((replyErr) => logError('following up after role add failure', replyErr));
+    await respondSafely(interaction, feedback('Não foi possível atribuir o cargo. Verifique a hierarquia e as permissões do bot.'));
   }
   return true;
 }
@@ -308,5 +379,6 @@ module.exports = {
   data,
   prefix: { name: 'gerenciar' },
   execute,
-  handleButton
+  handleButton,
+  resolveEmoji
 };
