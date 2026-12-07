@@ -4,7 +4,7 @@ const { REST, Routes } = require('discord.js');
 require('dotenv').config();
 
 const { TOKEN, CLIENT_ID, GUILD_ID } = process.env;
-const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'unban_all', 'call']);
+const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'unban_all', 'call', 'gerenciar']);
 if (!TOKEN || !CLIENT_ID) {
   console.error('Missing TOKEN or CLIENT_ID. Configure them in .env.');
   process.exit(1);
@@ -23,8 +23,7 @@ function collectCommands(directory) {
     if (!ENABLED_COMMANDS.has(path.basename(entry.name, '.js'))) continue;
     const command = require(fullPath);
     if (!ENABLED_COMMANDS.has(command.data?.name) || typeof command.data?.toJSON !== 'function') continue;
-    const json = command.data.toJSON();
-    commandMap.set(json.name, json);
+    commandMap.set(command.data.name, command.data.toJSON());
   }
 }
 
