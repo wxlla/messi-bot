@@ -1,6 +1,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const { Client, Collection, GatewayIntentBits, Events } = require('discord.js');
+const { handleCargoButton } = require('./utils/cargo-panel');
 require('dotenv').config();
 
 const PREFIX = process.env.PREFIX || 'h!';
@@ -87,6 +88,18 @@ loadCommands(path.join(__dirname, 'commands'));
 loadEvents(path.join(__dirname, 'events'));
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isButton() && interaction.customId.startsWith('cargo:')) {
+    try {
+      await handleCargoButton(interaction);
+    } catch (error) {
+      console.error('Error handling cargo panel button:', error);
+      const response = { content: 'Não foi possível processar esta ação do painel.', ephemeral: true };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(response).catch(() => {});
+      else await interaction.reply(response).catch(() => {});
+    }
+    return;
+  }
+
   if (!interaction.isChatInputCommand()) return;
 
   const command = client.commands.get(interaction.commandName);
