@@ -14,6 +14,7 @@ const {
 const unbanAllCommand = require('./commands/slash/unban_all');
 const callCommand = require('./commands/slash/call');
 const clCommand = require('./commands/prefix/cl');
+const boosterProtection = require('./utils/booster-protection');
 require('dotenv').config();
 
 const PREFIX = process.env.PREFIX || 'h!';
@@ -26,7 +27,7 @@ if (!TOKEN) {
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers]
 });
 client.prefix = PREFIX;
 client.commands = new Collection();
@@ -107,6 +108,33 @@ client.once(Events.ClientReady, async () => {
     await synchronizeSlashCommands();
   } catch (err) {
     console.error('[ClientReady] slash registration failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
+  }
+  for (const guild of client.guilds.cache.values()) {
+    await boosterProtection.hydrateGuild(guild);
+  }
+});
+
+client.on(Events.GuildMemberAdd, (member) => {
+  try {
+    boosterProtection.rememberMember(member);
+  } catch (err) {
+    boosterProtection.logError('GuildMemberAdd booster snapshot', err);
+  }
+});
+
+client.on(Events.GuildMemberUpdate, (_oldMember, newMember) => {
+  try {
+    boosterProtection.rememberMember(newMember);
+  } catch (err) {
+    boosterProtection.logError('GuildMemberUpdate booster snapshot', err);
+  }
+});
+
+client.on(Events.GuildBanAdd, async (ban) => {
+  try {
+    await boosterProtection.handleGuildBanAdd(ban);
+  } catch (err) {
+    boosterProtection.logError('GuildBanAdd listener', err);
   }
 });
 
@@ -191,26 +219,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-// Dedicated !cl command: prefix-only and intentionally absent from slash command data.
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.content.startsWith('!')) return;
-  const match = message.content.match(clCommand.COMMAND_PATTERN);
+  const match = clCommand.COMMAND_PATTERN.exec(message.content);
   if (!match) return;
   try {
     await clCommand.execute(message, match[1] ?? '');
   } catch (err) {
-    console.error('[!cl] command execution failed', {
-      message: err?.message,
-      code: err?.code,
-      rawError: err?.rawError
-    });
+    console.error('[!cl] command execution failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
   }
 });
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.content.startsWith(PREFIX)) return;
-  const commandText = message.content.slice(PREFIX.length);
-  const match = commandText.match(/^\s*(\S+)(?:\s+([\s\S]*))?$/);
+  const match = message.content.slice(PREFIX.length).match(/^\s*(\S+)(?:\s+([\s\S]*))?$/);
   if (!match) return;
   const [, rawName, rawArgs = ''] = match;
   const command = client.prefixCommands.get(rawName.toLowerCase());
