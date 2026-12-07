@@ -1,1 +1,1 @@
-// Comando cargo removido. Apenas lock, nuke e unlock são carregados pelo bot.
+// Comando removido: somente lock, nuke e unlock são habilitados no carregador do bot.

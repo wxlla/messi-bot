@@ -1,1 +1,1 @@
-// Listener de ban/blacklist removido; este módulo não é carregado pelo index.js.
+// Listener desativado: o carregador do bot registra exclusivamente o evento ClientReady.

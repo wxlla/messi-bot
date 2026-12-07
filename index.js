@@ -12,7 +12,7 @@ require('dotenv').config();
 
 const PREFIX = process.env.PREFIX || 'h!';
 const TOKEN = process.env.TOKEN;
-const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'kick']);
+const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock']);
 
 if (!TOKEN) {
   console.error('Missing TOKEN. Copy .env.example to .env and add your Discord bot token.');
@@ -35,6 +35,9 @@ function loadCommands(directory) {
       continue;
     }
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
+    // Do not require retired commands; this prevents their dependencies/listeners from running.
+    if (!ENABLED_COMMANDS.has(path.basename(entry.name, '.js'))) continue;
+
     const command = require(fullPath);
     if (!command.data?.name || !ENABLED_COMMANDS.has(command.data.name) || typeof command.execute !== 'function') continue;
     if (client.commands.has(command.data.name)) throw new Error(`Duplicate active command name: ${command.data.name}`);
@@ -61,35 +64,44 @@ function loadReadyEvent() {
 loadCommands(path.join(__dirname, 'commands'));
 loadReadyEvent();
 
-function collectSlashCommands() {
-  const unique = new Map();
+function getUniqueSlashCommands() {
+  const byName = new Map();
   for (const command of client.commands.values()) {
     if (typeof command.data?.toJSON !== 'function') continue;
     const json = command.data.toJSON();
-    unique.set(json.name, json);
+    if (ENABLED_COMMANDS.has(json.name)) byName.set(json.name, json);
   }
-  return [...unique.values()];
+  return [...byName.values()];
 }
 
 async function synchronizeSlashCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   const applicationId = client.user.id;
-  const commands = collectSlashCommands();
+  const commands = getUniqueSlashCommands();
   const selectedGuildId = process.env.GUILD_ID?.trim();
+
   if (selectedGuildId) {
     await rest.put(Routes.applicationGuildCommands(applicationId, selectedGuildId), { body: commands });
     await rest.put(Routes.applicationCommands(applicationId), { body: [] });
     const otherGuilds = [...client.guilds.cache.values()].filter((guild) => guild.id !== selectedGuildId);
-    await Promise.allSettled(otherGuilds.map((guild) => rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })));
+    const results = await Promise.allSettled(otherGuilds.map((guild) =>
+      rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })
+    ));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') console.error(`Could not clear commands in guild ${otherGuilds[index].id}:`, result.reason);
+    });
   } else {
     await rest.put(Routes.applicationCommands(applicationId), { body: commands });
     const guilds = [...client.guilds.cache.values()];
-    const cleanup = await Promise.allSettled(guilds.map((guild) => rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })));
-    cleanup.forEach((result, index) => {
-      if (result.status === 'rejected') console.error(`Could not clear guild commands for ${guilds[index].id}:`, result.reason);
+    const results = await Promise.allSettled(guilds.map((guild) =>
+      rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })
+    ));
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') console.error(`Could not clear commands in guild ${guilds[index].id}:`, result.reason);
     });
   }
-  console.log(`Synchronized ${commands.length} unique slash command(s).`);
+
+  console.log(`Synchronized ${commands.length} unique slash command(s): ${commands.map((command) => command.name).join(', ') || 'none'}.`);
 }
 
 client.once(Events.ClientReady, async () => {

@@ -1,1 +1,1 @@
-// Painel cargo removido; módulo mantido inativo para histórico.
+// Painel removido. Apenas os comandos lock, nuke e unlock permanecem ativos.
