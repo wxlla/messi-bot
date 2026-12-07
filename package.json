@@ -1,7 +1,7 @@
 {
   "name": "messi-bot",
   "version": "1.0.0",
-  "description": "Discord bot with lock, nuke, and unlock commands",
+  "description": "Discord bot with Components V2 voice call management",
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
@@ -9,10 +9,9 @@
     "dev": "node --watch index.js",
     "deploy-commands": "node deploy-commands.js"
   },
-  "engines": {
-    "node": ">=20.0.0"
-  },
+  "engines": { "node": ">=20.0.0" },
   "dependencies": {
+    "better-sqlite3": "^12.2.0",
     "discord.js": "14.28.1",
     "dotenv": "^16.4.7"
   }

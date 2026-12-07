@@ -12,11 +12,12 @@ const {
   TextDisplayBuilder
 } = require('discord.js');
 const unbanAllCommand = require('./commands/slash/unban_all');
+const callCommand = require('./commands/slash/call');
 require('dotenv').config();
 
 const PREFIX = process.env.PREFIX || 'h!';
 const TOKEN = process.env.TOKEN;
-const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'unban_all']);
+const ENABLED_COMMANDS = new Set(['lock', 'nuke', 'unlock', 'unban_all', 'call']);
 
 if (!TOKEN) {
   console.error('Missing TOKEN. Copy .env.example to .env and add your Discord bot token.');
@@ -24,7 +25,7 @@ if (!TOKEN) {
 }
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates]
 });
 client.prefix = PREFIX;
 client.commands = new Collection();
@@ -32,7 +33,6 @@ client.prefixCommands = new Collection();
 
 function loadCommands(directory) {
   if (!fs.existsSync(directory)) return;
-
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
@@ -41,12 +41,10 @@ function loadCommands(directory) {
     }
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
     if (!ENABLED_COMMANDS.has(path.basename(entry.name, '.js'))) continue;
-
     const command = require(fullPath);
     if (!command.data?.name || !ENABLED_COMMANDS.has(command.data.name) || typeof command.execute !== 'function') continue;
     if (client.commands.has(command.data.name)) throw new Error(`Duplicate active command name: ${command.data.name}`);
     client.commands.set(command.data.name, command);
-
     if (command.prefix?.name) {
       for (const name of [command.prefix.name, ...(command.prefix.aliases || [])]) {
         const normalized = name.toLowerCase();
@@ -84,36 +82,38 @@ async function synchronizeSlashCommands() {
   const applicationId = client.user.id;
   const commands = collectSlashCommands();
   const selectedGuildId = process.env.GUILD_ID?.trim();
-
   if (selectedGuildId) {
     await rest.put(Routes.applicationGuildCommands(applicationId, selectedGuildId), { body: commands });
     await rest.put(Routes.applicationCommands(applicationId), { body: [] });
-    const otherGuilds = [...client.guilds.cache.values()].filter((guild) => guild.id !== selectedGuildId);
-    const results = await Promise.allSettled(otherGuilds.map((guild) =>
-      rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })
-    ));
+    const others = [...client.guilds.cache.values()].filter((guild) => guild.id !== selectedGuildId);
+    const results = await Promise.allSettled(others.map((guild) => rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })));
     results.forEach((result, index) => {
-      if (result.status === 'rejected') console.error(`Could not clear commands in guild ${otherGuilds[index].id}:`, result.reason);
+      if (result.status === 'rejected') console.error(`[slash cleanup] guild ${others[index].id}`, result.reason);
     });
   } else {
     await rest.put(Routes.applicationCommands(applicationId), { body: commands });
     const guilds = [...client.guilds.cache.values()];
-    const results = await Promise.allSettled(guilds.map((guild) =>
-      rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })
-    ));
+    const results = await Promise.allSettled(guilds.map((guild) => rest.put(Routes.applicationGuildCommands(applicationId, guild.id), { body: [] })));
     results.forEach((result, index) => {
-      if (result.status === 'rejected') console.error(`Could not clear commands in guild ${guilds[index].id}:`, result.reason);
+      if (result.status === 'rejected') console.error(`[slash cleanup] guild ${guilds[index].id}`, result.reason);
     });
   }
-
-  console.log(`Synchronized ${commands.length} unique slash command(s): ${commands.map((command) => command.name).join(', ')}.`);
+  console.log(`Synchronized ${commands.length} unique slash command(s).`);
 }
 
 client.once(Events.ClientReady, async () => {
   try {
     await synchronizeSlashCommands();
-  } catch (error) {
-    console.error('Failed to synchronize slash commands:', error);
+  } catch (err) {
+    console.error('[ClientReady] slash registration failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
+  }
+});
+
+client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+  try {
+    await callCommand.handleVoiceStateUpdate(oldState, newState);
+  } catch (err) {
+    console.error('[voiceStateUpdate] call management failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
   }
 });
 
@@ -121,14 +121,34 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isButton() && interaction.customId.startsWith('unban_all:')) {
     try {
       await unbanAllCommand.handleButton(interaction);
-    } catch (error) {
-      console.error('Error handling unban_all confirmation button:', error);
-      const container = new ContainerBuilder().addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('<:erro:1579240032969957446> Não foi possível concluir esta ação.')
-      );
+    } catch (err) {
+      console.error('[unban_all button] failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
+      const container = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('<:erro:1579240032969957446> Não foi possível concluir esta ação.'));
       const payload = { components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
-      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
-      else await interaction.reply(payload).catch(() => {});
+      if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
+      else await interaction.followUp(payload).catch(() => {});
+    }
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('call:')) {
+    try {
+      await callCommand.handleButton(interaction);
+    } catch (err) {
+      console.error('[call button] failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
+      if (!interaction.deferred && !interaction.replied) await interaction.reply({ ...callCommand.makePanel ? {} : {}, content: 'Falha ao processar o botão.' }).catch(() => {});
+      else await interaction.followUp({ content: 'Falha ao processar o botão.', ephemeral: true }).catch(() => {});
+    }
+    return;
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('callmodal:')) {
+    try {
+      await callCommand.handleModal(interaction);
+    } catch (err) {
+      console.error('[call modal] failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
+      if (!interaction.deferred && !interaction.replied) await interaction.reply({ content: 'Falha ao processar o formulário.', ephemeral: true }).catch(() => {});
+      else await interaction.followUp({ content: 'Falha ao processar o formulário.', ephemeral: true }).catch(() => {});
     }
     return;
   }
@@ -139,7 +159,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.reply({ content: 'Esse comando não está disponível.', ephemeral: true });
     return;
   }
-
   try {
     await command.execute({
       client, interaction, message: null, options: interaction.options, args: [], rawArgs: '',
@@ -149,11 +168,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
       editReply: (payload) => interaction.editReply(payload),
       followUp: (payload) => interaction.followUp(payload)
     });
-  } catch (error) {
-    console.error(`Error executing slash command /${interaction.commandName}:`, error);
+  } catch (err) {
+    console.error(`[slash /${interaction.commandName}] failed`, { message: err?.message, code: err?.code, rawError: err?.rawError });
     const payload = { content: 'Ocorreu um erro ao executar este comando.', ephemeral: true };
-    if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
-    else await interaction.reply(payload).catch(() => {});
+    if (!interaction.deferred && !interaction.replied) await interaction.reply(payload).catch(() => {});
+    else await interaction.followUp(payload).catch(() => {});
   }
 });
 
@@ -165,7 +184,6 @@ client.on(Events.MessageCreate, async (message) => {
   const command = client.prefixCommands.get(rawName.toLowerCase());
   if (!command) return;
   const trimmedArgs = rawArgs.trim();
-
   try {
     await command.execute({
       client, interaction: null, message, options: null,
@@ -176,13 +194,13 @@ client.on(Events.MessageCreate, async (message) => {
       editReply: async (payload) => message.reply(payload),
       followUp: (payload) => message.reply(payload)
     });
-  } catch (error) {
-    console.error(`Error executing prefix command ${PREFIX}${rawName}:`, error);
+  } catch (err) {
+    console.error(`[prefix ${PREFIX}${rawName}] failed`, { message: err?.message, code: err?.code, rawError: err?.rawError });
     await message.reply('Ocorreu um erro ao executar este comando.').catch(() => {});
   }
 });
 
-client.login(TOKEN).catch((error) => {
-  console.error('Failed to log in to Discord:', error);
+client.login(TOKEN).catch((err) => {
+  console.error('[login] failed', { message: err?.message, code: err?.code, rawError: err?.rawError });
   process.exitCode = 1;
 });

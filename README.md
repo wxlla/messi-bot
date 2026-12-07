@@ -1,10 +1,10 @@
 # Messi Bot
 
-Bot de Discord em Node.js com `discord.js` 14.28.1. Comandos ativos: `lock`, `nuke`, `unlock` e `unban_all`, disponíveis por Slash Command e prefixo `h!`.
+Discord bot Node.js com `discord.js` 14.28.1. O sistema de gerenciamento de call oferece o painel `/call` e `h!call`, persistência SQLite e doze ações interativas em Components V2.
 
-## Configuração
+## Instalação
 
-Requisitos: Node.js 20 ou superior e **Message Content Intent** habilitado para comandos por prefixo.
+Requisitos: Node.js 20+. Habilite **Message Content Intent** para comandos com prefixo e **Server Members Intent** não é necessário para esse sistema.
 
 ```bash
 npm install
@@ -12,17 +12,14 @@ cp .env.example .env
 npm start
 ```
 
-Configure `TOKEN` e `CLIENT_ID` em `.env`.
+Configure `TOKEN`, `CLIENT_ID` e, opcionalmente, `GUILD_ID`. O bot precisa das permissões **Manage Channels**, **Move Members** e **View Channels** conforme as ações efetuadas.
 
-## Comandos
+## Gerenciamento de Call
 
-- `/lock` e `h!lock [motivo]`
-- `/nuke` e `h!nuke [motivo]`
-- `/unlock` e `h!unlock [motivo]`
-- `/unban_all` e `h!unban_all`: exclusivo do dono do servidor; mostra confirmação Components V2 para desbanir todos os usuários ou cancelar.
+Somente quem tem cargo `manager` (ou o dono do servidor) pode publicar o painel. Para controlar uma call, entre nela e use Privar/Desprivar para reivindicar a posse. A configuração original de limite e overwrites é registrada em `data/calls.sqlite` e restaurada quando o dono sai. Blacklist é aplicada em tempo real pelo evento `voiceStateUpdate`.
 
-## Registro Slash
+Ações: Limite, Privar, Desprivar, Ver Dono, Adicionar, Remover, Desconectar, Mover, Transferir, Blacklist, Salvar Config e Usar Config. As respostas e o painel usam Components V2 com barra lateral `#9b00ff`.
 
-Na inicialização, o bot deduplica os comandos pelo nome e sincroniza somente um escopo. Com `GUILD_ID` definido, publica nesse servidor e limpa o global e os outros escopos de servidor em cache. Sem `GUILD_ID`, publica globalmente e limpa os escopos de servidor em cache. O deploy manual (`npm run deploy-commands`) aplica a mesma seleção de escopo.
+## Slash Commands
 
-O handler dos botões do `unban_all` confirma novamente que quem interage é o dono do servidor. Para exibir o check personalizado na resposta final, preencha `EMOJI_CHECK` em `commands/slash/unban_all.js`.
+O carregador registra comandos deduplicados pelo nome em um único escopo. Com `GUILD_ID`, registra no servidor indicado e limpa os registros globais; sem ele, registra globalmente e limpa os registros de servidor em cache.
