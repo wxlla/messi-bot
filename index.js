@@ -6,9 +6,12 @@ const {
   GatewayIntentBits,
   Events,
   REST,
-  Routes
+  Routes,
+  MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder
 } = require('discord.js');
-const { handleButton: handleUnbanAllButton } = require('./commands/slash/unban_all');
+const unbanAllCommand = require('./commands/slash/unban_all');
 require('dotenv').config();
 
 const PREFIX = process.env.PREFIX || 'h!';
@@ -29,6 +32,7 @@ client.prefixCommands = new Collection();
 
 function loadCommands(directory) {
   if (!fs.existsSync(directory)) return;
+
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
@@ -42,6 +46,7 @@ function loadCommands(directory) {
     if (!command.data?.name || !ENABLED_COMMANDS.has(command.data.name) || typeof command.execute !== 'function') continue;
     if (client.commands.has(command.data.name)) throw new Error(`Duplicate active command name: ${command.data.name}`);
     client.commands.set(command.data.name, command);
+
     if (command.prefix?.name) {
       for (const name of [command.prefix.name, ...(command.prefix.aliases || [])]) {
         const normalized = name.toLowerCase();
@@ -101,7 +106,7 @@ async function synchronizeSlashCommands() {
     });
   }
 
-  console.log(`Synchronized ${commands.length} unique slash command(s): ${commands.map((command) => command.name).join(', ') || 'none'}.`);
+  console.log(`Synchronized ${commands.length} unique slash command(s): ${commands.map((command) => command.name).join(', ')}.`);
 }
 
 client.once(Events.ClientReady, async () => {
@@ -115,15 +120,15 @@ client.once(Events.ClientReady, async () => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (interaction.isButton() && interaction.customId.startsWith('unban_all:')) {
     try {
-      await handleUnbanAllButton(interaction);
+      await unbanAllCommand.handleButton(interaction);
     } catch (error) {
       console.error('Error handling unban_all confirmation button:', error);
-      const errorPayload = {
-        components: [{ type: 17, components: [{ type: 10, content: '<:erro:1579240032969957446> Não foi possível concluir esta ação.' }] }],
-        flags: 32768 | 64
-      };
-      if (interaction.deferred || interaction.replied) await interaction.followUp(errorPayload).catch(() => {});
-      else await interaction.reply(errorPayload).catch(() => {});
+      const container = new ContainerBuilder().addTextDisplayComponents(
+        new TextDisplayBuilder().setContent('<:erro:1579240032969957446> Não foi possível concluir esta ação.')
+      );
+      const payload = { components: [container], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral };
+      if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
     }
     return;
   }
@@ -134,6 +139,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.reply({ content: 'Esse comando não está disponível.', ephemeral: true });
     return;
   }
+
   try {
     await command.execute({
       client, interaction, message: null, options: interaction.options, args: [], rawArgs: '',
@@ -159,6 +165,7 @@ client.on(Events.MessageCreate, async (message) => {
   const command = client.prefixCommands.get(rawName.toLowerCase());
   if (!command) return;
   const trimmedArgs = rawArgs.trim();
+
   try {
     await command.execute({
       client, interaction: null, message, options: null,

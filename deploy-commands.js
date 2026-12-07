@@ -33,14 +33,15 @@ async function deployCommands() {
   collectCommands(commandsDirectory);
   const commands = [...commandMap.values()];
   const rest = new REST({ version: '10' }).setToken(TOKEN);
+
   if (GUILD_ID?.trim()) {
     const guildId = GUILD_ID.trim();
     await rest.put(Routes.applicationGuildCommands(CLIENT_ID, guildId), { body: commands });
     await rest.put(Routes.applicationCommands(CLIENT_ID), { body: [] });
-    console.log(`Registered ${commands.length} unique slash command(s) in guild ${guildId}; global commands cleared.`);
+    console.log(`Registered ${commands.length} unique command(s) in guild ${guildId}; global commands cleared.`);
   } else {
     await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
-    console.log(`Registered ${commands.length} unique global slash command(s). Guild-specific commands are cleared automatically when the bot starts.`);
+    console.log(`Registered ${commands.length} unique global command(s). Guild-specific commands are cleared automatically when the bot starts.`);
   }
 }
 
