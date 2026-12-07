@@ -1,13 +1,10 @@
 # Messi Bot
 
-Base para um bot de Discord em Node.js com `discord.js` v14, comandos de prefixo `h!` e Slash Commands com lógica compartilhada.
+Bot de Discord usando Node.js, `discord.js` 14.28.1 e SQLite.
 
-## Requisitos e configuração
+## Configuração
 
-- Node.js 20 ou superior.
-- Configure o bot no [Discord Developer Portal](https://discord.com/developers/applications).
-- Ative **Message Content Intent** para comandos com prefixo.
-- Copie `.env.example` para `.env` e preencha `TOKEN` (e `CLIENT_ID` para `npm run deploy-commands`).
+Requisitos: Node.js 20+, bot configurado no Discord Developer Portal, **Message Content Intent** e **Server Members Intent** habilitados. Configure `TOKEN` e `CLIENT_ID` copiando `.env.example` para `.env`.
 
 ```bash
 npm install
@@ -15,17 +12,14 @@ cp .env.example .env
 npm start
 ```
 
-Ao ficar online, o bot registra automaticamente os Slash Commands carregados em `commands/`: sincroniza o conjunto global e, para disponibilidade imediata, sincroniza também cada servidor em que está presente. A permissão de instalar comandos da aplicação é necessária. Também é possível executar manualmente `npm run deploy-commands`.
+Slash Commands são registrados automaticamente ao iniciar. O bot precisa das permissões adequadas, especialmente **View Audit Log**, **Manage Roles**, **Ban Members** e acesso ao canal de logs, conforme as funcionalidades usadas. O SQLite persistente é criado em `data/boosters.sqlite`.
 
-## Comandos disponíveis
+`BOOST_LOG_CHANNEL_ID` é opcional. Se não estiver configurado, avisos de proteção são enviados ao canal de sistema se disponível e também é tentado o envio de DM ao executor.
 
-- `/cargo [usuario]` e `h!cargo [@usuário ou ID]`: painel de cargos; apenas membros com cargo `manager` podem abrir e operar o próprio painel. O alvo é opcional e, quando omitido, é o próprio autor.
-- `/nuke [motivo]` e `h!nuke [motivo]`: substitui o canal atual por uma cópia.
-- `/lock [motivo]` e `h!lock [motivo]`: bloqueia mensagens de `@everyone`.
-- `/unlock [motivo]` e `h!unlock [motivo]`: remove o bloqueio explícito de `@everyone`.
+## Proteção de boosters
 
-O bot precisa das permissões pertinentes às operações (incluindo **Manage Roles** para o painel `cargo`).
+Boosters ativos são sincronizados no `ClientReady` e persistidos junto com o cargo único `ban`, contadores e snapshots de hierarquia. Ao começar a boost, o membro recebe um cargo `ban` criado/reutilizado com apenas `BanMembers`; ao terminar, o cargo é removido. Cada booster pode realizar até dois banimentos válidos, após os quais perde o cargo e seu contador é zerado.
 
-## Notificações de banimento
+O dono é a única pessoa autorizada a banir boosters. Para comandos internos de banimento, chame `await client.verificarProtecaoBooster(guild, executorId, targetUserId)` antes da ação; a função retorna `{ permitido: true }` ou `{ permitido: false, motivo }`. Não havia comando de banimento próprio no projeto para integrar diretamente. Banimentos manuais são verificados em `guildBanAdd` e desfeitos quando violam a proteção.
 
-O handler `events/guildBanAdd.js` tenta obter executor e motivo nos Audit Logs e envia uma notificação Components V2 por DM ao usuário banido. O bot precisa da permissão **View Audit Log** para ler os detalhes; se a DM estiver bloqueada, o erro é tratado sem interromper o bot.
+Observação: se o bot conceder o cargo de banimento, o Discord ainda aplicará sua própria hierarquia e permissões; mantenha o cargo do bot acima do cargo `ban`. Habilite **Server Members Intent** para a sincronização completa de membros no início.

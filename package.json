@@ -1,7 +1,7 @@
 {
   "name": "messi-bot",
   "version": "1.0.0",
-  "description": "Discord bot base using Node.js and discord.js v14",
+  "description": "Discord bot with Discord.js and persistent booster protections",
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
@@ -13,7 +13,8 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "discord.js": "^14.19.3",
+    "better-sqlite3": "^12.2.0",
+    "discord.js": "14.28.1",
     "dotenv": "^16.4.7"
   }
 }
