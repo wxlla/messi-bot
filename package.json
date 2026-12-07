@@ -1,7 +1,7 @@
 {
   "name": "messi-bot",
   "version": "1.0.0",
-  "description": "Discord bot with Discord.js and persistent booster protections",
+  "description": "Discord bot with lock, nuke, and unlock commands",
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
@@ -13,7 +13,6 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "better-sqlite3": "^12.2.0",
     "discord.js": "14.28.1",
     "dotenv": "^16.4.7"
   }

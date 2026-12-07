@@ -5,16 +5,16 @@ require('dotenv').config();
 
 const { TOKEN, CLIENT_ID, GUILD_ID } = process.env;
 if (!TOKEN || !CLIENT_ID) {
-  console.error('Missing TOKEN or CLIENT_ID. Configure them in your .env file.');
+  console.error('Missing TOKEN or CLIENT_ID. Configure them in .env.');
   process.exit(1);
 }
 
-const commands = [];
+const ACTIVE_COMMANDS = new Set(['lock', 'nuke', 'unlock']);
+const uniqueCommands = new Map();
 const commandsDirectory = path.join(__dirname, 'commands');
 
 function collectCommands(directory) {
   if (!fs.existsSync(directory)) return;
-
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const fullPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
@@ -22,27 +22,26 @@ function collectCommands(directory) {
       continue;
     }
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
-
     const command = require(fullPath);
-    if (!command.data?.toJSON || typeof command.execute !== 'function') {
-      console.warn(`Skipping invalid command module: ${fullPath}`);
-      continue;
-    }
-    commands.push(command.data.toJSON());
+    if (!ACTIVE_COMMANDS.has(command.data?.name) || typeof command.data?.toJSON !== 'function') continue;
+    const json = command.data.toJSON();
+    uniqueCommands.set(json.name, json);
   }
 }
 
 async function deployCommands() {
   collectCommands(commandsDirectory);
+  const commands = [...uniqueCommands.values()];
   const rest = new REST({ version: '10' }).setToken(TOKEN);
-  const route = GUILD_ID
-    ? Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID)
-    : Routes.applicationCommands(CLIENT_ID);
-  const scope = GUILD_ID ? `guild ${GUILD_ID}` : 'globally';
 
-  console.log(`Registering ${commands.length} slash command(s) ${scope}...`);
-  await rest.put(route, { body: commands });
-  console.log('Slash commands registered successfully.');
+  if (GUILD_ID?.trim()) {
+    await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID.trim()), { body: commands });
+    await rest.put(Routes.applicationCommands(CLIENT_ID), { body: [] });
+    console.log(`Registered ${commands.length} unique command(s) in guild ${GUILD_ID}; cleared global commands.`);
+  } else {
+    await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
+    console.log(`Registered ${commands.length} unique global command(s).`);
+  }
 }
 
 deployCommands().catch((error) => {

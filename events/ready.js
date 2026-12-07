@@ -1,11 +1,10 @@
+// Evento de inicialização e sincronização única dos Slash Commands ativos.
 const { Events } = require('discord.js');
-const { syncAllGuildBoosters } = require('../utils/boost-system');
 
 module.exports = {
   name: Events.ClientReady,
   once: true,
-  async execute(client) {
+  execute(client) {
     console.log(`Logged in as ${client.user.tag}; prefix: ${client.prefix}`);
-    await syncAllGuildBoosters(client);
   }
 };
